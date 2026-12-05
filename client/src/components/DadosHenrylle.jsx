@@ -12,7 +12,7 @@ const DadosHenrylle = () => {
           className="link-card"
         >
           <h4>💬 Suporte</h4>
-          <p>FormaçãoAWS - DEPLOY DE 04/12/2026</p>
+          <p>FormaçãoAWS - DEPLOY DE 05/12/2026</p>
         </a>
         
         <a
