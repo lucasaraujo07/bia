@@ -1,3 +1,4 @@
+
 import React from "react";
 
 const DadosHenrylle = () => {
@@ -12,7 +13,7 @@ const DadosHenrylle = () => {
           className="link-card"
         >
           <h4>💬 Suporte</h4>
-          <p>FormaçãoAWS - DEPLOY 06/12/2026 11:17h com CI/CD</p>
+          <p>FormaçãoAWS - DEPLOY 06/12/2026 em PRD (sem alterar DEV)</p>
         </a>
         
         <a
