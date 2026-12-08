@@ -7,7 +7,7 @@ const TEXTOS = {
     prazo: "Data/Prazo",
     prazoPlaceholder: "Quando?",
     importante: "Importante",
-    adicionar: "Adicionar Terafa",
+    adicionar: "Adicionar Tarefa - Azul",
     campoObrigatorio: "Campo obrigatório",
     descricaoObrigatoria: "Por favor, adicione uma descrição para a tarefa",
     vazioTitulo: "Nenhuma tarefa por aqui 📝",

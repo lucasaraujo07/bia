@@ -59,7 +59,7 @@ const AddTask = ({ onAdd }) => {
         <label htmlFor="importante">{t("importante")}</label>
       </div>
       
-      <button type="submit" className="btn btn-block success">
+      <button type="submit" className="btn btn-block primary">
         {t("adicionar")}
       </button>
       
