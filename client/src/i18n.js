@@ -7,7 +7,7 @@ const TEXTOS = {
     prazo: "Data/Prazo",
     prazoPlaceholder: "Quando?",
     importante: "Importante",
-    adicionar: "Adicionar Tarefa - Azul",
+    adicionar: "Add Task - Fase01 - Versão Inicial ",
     campoObrigatorio: "Campo obrigatório",
     descricaoObrigatoria: "Por favor, adicione uma descrição para a tarefa",
     vazioTitulo: "Nenhuma tarefa por aqui 📝",
