@@ -34,3 +34,11 @@ yarn-error.log*
 .playwright-mcp/*
 
 .claude/settings.local.json
+
+# terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
