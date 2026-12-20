@@ -18,6 +18,7 @@
 3. **Terraform** 1.17.3 instalado na bia-dev-claude (repositório oficial HashiCorp).
 4. **Lab blue-green-deployment** `claude/lab-blue-green-deployment` (commit `234f5ee`, **PR #3** → `claude/fluxo-labs`): 21 imports, `plan` 0/0/0, decisões D1 a D7.
 5. **Histórico** `claude/docs-sessoes`: este arquivo.
+6. **Alerta GitGuardian** (Generic Database Assignment): senha do RDS `bia` exposta em `rca/rca-bia-db-connectivity-2026-12-18/CHAT_LOG.md` (commit `8e45460`, linhas 78/140/180). Prevenção feita no PR #2: regra na skill `/rca` (`ab0a06b`), hook gitleaks e `.gitleaks.toml` (`3f88591`). **Pendente:** troca da senha (N3, adiada pelo Lucas) e PR que mascara o arquivo (só depois da troca).
 
 Ordem de merge: #1 → #2 → #3 (merge em `main` = N3, decisão do Lucas).
 
@@ -1955,3 +1956,763 @@ A branch `claude/docs-sessoes` foi criada. Escrevo o conversor no scratchpad:
 ```text
 File created successfully at: /tmp/claude-1000/s/049592512024/scratchpad/export_sessao.py (file state is current in your context — no need to Read it back)
 ```
+
+*Comando — Generate history file, list turns, scan secrets:*
+```bash
+mkdir -p docs/sessoes && F=docs/sessoes/2026-12-20-setup-fluxo-labs-blue-green.md && python3 -I /tmp/claude-1000/s/049592512024/scratchpad/export_sessao.py /home/ec2-user/.claude/projects/-home-ec2-user-bia/86b196cd-8940-492c-ab4b-4934cbafdfee.jsonl $F && echo '--- turnos' && grep -nE '^## [0-9]+\.' $F && echo '--- segredos' && (grep -nEi 'AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{5}|github_pat_[A-Za-z0-9]{5}|(password|db_pwd|secret)\s*[:=]\s*[^*\s]|BEGIN .*PRIVATE KEY|@gmail\.com|system-reminder|<thinking' $F | head; echo "rc=$? (1 = nenhum)")
+```
+```text
+13 turnos do Lucas, 1957 linhas, 107663 bytes
+--- turnos
+26:## 1. Lucas (14:21)
+46:## 1. Estado do git
+59:## 2. Arquivos e .gitignore
+70:## 3. Tamanho do diff
+74:## 4. Busca de segredos
+78:## 5. Pipeline e estado na AWS
+98:## 2. Lucas (14:29)
+220:## 3. Lucas (14:31)
+234:## 4. Lucas (14:32)
+382:## 5. Lucas (14:41)
+… (15 linhas omitidas)
+```
+
+**Claude:**
+
+As ocorrências que apareceram são só os próprios comandos de varredura, que contêm os padrões de busca. Não há valores. Confiro os últimos turnos e uma amostra do arquivo:
+
+
+*Comando — Inspect last turns of history file:*
+```bash
+F=docs/sessoes/2026-12-20-setup-fluxo-labs-blue-green.md && for n in 1599 1647 1862 1918; do sed -n "${n},$((n+4))p" $F; echo ...; done; tail -5 $F
+```
+```text
+## 10. Lucas (15:35)
+
+Sim, prepare o plano N1+N2, com estes requisitos adicionais para a branch claude/lab-blue-green-deployment:
+
+Segredos no Terraform: antes do commit, varra generated.tf e todos os .tf do lab em busca de senhas, DB_PWD, password, environment da task definition e connection strings. Mostre só arquivo, linha e tipo, com o valor mascarado. Qualquer valor sensível deve ser trocado por variable com sensitive = true (sem default) ou por referência ao SSM Parameter Store/Secrets Manager, e o terraform plan deve continuar sem mudanças depois da troca.
+...
+## 11. Lucas (15:52)
+
+Start the plan
+
+
+...
+… (17 linhas omitidas)
+```
+
+**Claude:**
+
+O arquivo tem os 13 turnos. Os títulos de um resultado de agente (`## 1. Estado do git`…) ficaram no mesmo nível dos turnos; rebaixo esses títulos e faço o commit:
+
+
+*Comando — Fix headings, stage, scan and commit history:*
+```bash
+F=docs/sessoes/2026-12-20-setup-fluxo-labs-blue-green.md && sed -i -E '/^## ([0-9]+\. Lucas|Marcos)/! s/^## /#### /' $F && grep -cE '^## [0-9]+\. Lucas' $F && grep -c '^## ' $F && git add $F && git diff --staged --stat && (git diff --staged | grep -nEi 'AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{8}|github_pat_[A-Za-z0-9]{8}|@gmail\.com|BEGIN [A-Z ]*PRIVATE KEY-----\s*$'; echo "segredos rc=$? (1 = nenhum)") && git commit -q -F - <<'EOF'
+docs: histórico da sessão de 2026-12-20 (setup, fluxo de labs e lab blue/green)
+
+Conversão do transcript da sessão do Claude Code para Markdown:
+mensagens na íntegra, comandos com saída truncada, resultados de
+agentes resumidos e segredos/e-mails mascarados.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+EOF
+git log --oneline -2 && git status -sb | head -1
+```
+```text
+13
+14
+ .../2026-12-20-setup-fluxo-labs-blue-green.md      | 1957 ++++++++++++++++++++
+ 1 file changed, 1957 insertions(+)
+segredos rc=1 (1 = nenhum)
+a37d36a docs: histórico da sessão de 2026-12-20 (setup, fluxo de labs e lab blue/green)
+234f5ee feat(lab): blue-green-deployment com Terraform de import (plan sem mudanças)
+#### claude/docs-sessoes
+```
+
+**Claude:**
+
+Gravei o histórico da conversa em `docs/sessoes/2026-12-20-setup-fluxo-labs-blue-green.md` e fiz o commit `a37d36a` na branch `claude/docs-sessoes`, só local, sem push.
+
+**O que tem no arquivo** (1.957 linhas, cerca de 105 KB):
+- Um cabeçalho com data, máquina e sessão, e um índice dos marcos: os PRs #1 a #3, os commits, a instalação do Terraform e a ordem de merge.
+- Os 13 turnos em ordem cronológica, com horário de Brasília. Suas mensagens e as minhas respostas estão na íntegra.
+- Os comandos executados, com a saída cortada em 12 linhas, e os resultados dos agentes, cortados em 40.
+- Ficaram de fora meu raciocínio interno, os lembretes do sistema e os metadados. Arquivos gravados aparecem só pelo caminho, porque o conteúdo já está no repositório.
+- A varredura de segredos no commit não achou nada. O conversor também mascara padrões de senha e token e e-mails do Gmail. Os únicos "achados" na revisão eram os próprios comandos de busca, que contêm os padrões.
+
+**Detalhes:**
+- O histórico vai até o momento em que gerei o arquivo, então este último passo de commit não está nele.
+- O conversor ficou em `/tmp/claude-1000/s/049592512024/scratchpad/export_sessao.py`, que é temporário. Se quiser repetir isso em outras sessões, posso versioná-lo em `scripts/` ou transformá-lo numa skill `/historico`.
+- **Push:** o histórico tem ID da conta, ARNs, o domínio pessoal e os detalhes da sessão, e o repositório é público. Por isso deixei sem push. Se quiser publicar, seria um PR #4 de `claude/docs-sessoes` para `claude/lab-blue-green-deployment` (N2).
+
+O ALB `bia-alb` continua ligado, por cerca de US$ 0,03/h. Ao terminar, lembre de desligar a bia-dev-claude: `aws ec2 stop-instances --instance-ids i-0ca9930ff8a4513bd`.
+
+
+---
+
+## 14. Lucas (15:57)
+
+ok
+
+
+**Claude:**
+
+Ok. A sessão termina assim:
+
+- **PRs abertos:** #1 → #2 → #3, nessa ordem de merge. O merge em `main` é N3 e fica com você.
+- **Só local:** o histórico, na branch `claude/docs-sessoes` (commit `a37d36a`, sem push).
+- **Custo:** o ALB `bia-alb` continua ligado, por cerca de US$ 0,03/h.
+
+Para não gastar créditos, lembre de desligar a bia-dev-claude: `aws ec2 stop-instances --instance-ids i-0ca9930ff8a4513bd`.
+
+
+---
+
+## 15. Lucas (15:58)
+
+agora o Github me enviou a seguinte mensagem. Poderia verificar? 
+
+
+
+GitGuardian has detected the following Generic Database Assignment exposed within your GitHub account.
+Details
+
+- Secret type: Generic Database Assignment
+
+- Repository: lucasaraujo07/bia
+
+
+**Claude:**
+
+Vou investigar só com leitura e mascarando qualquer valor. Primeiro, procuro atribuições de banco em todas as branches publicadas no GitHub:
+
+
+*Comando — Search pushed branches for DB credential assignments:*
+```bash
+git fetch -q --all && for r in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin | grep -v HEAD); do echo "=== $r ($(git rev-parse --short $r))"; git grep -nIEi '(db_?(pwd|pass(word)?|user|host)|postgres(_password)?|password|passwd|pwd)\s*[:=]\s*\S+|postgres(ql)?://[^ ]+' $r -- . ':!package-lock.json' ':!client/package-lock.json' | sed -E 's/([:=]\s*)["'"'"']?[^"'"'"' ,}]{1,}/\1****/2' | cut -c1-160 | head -25; done
+```
+```text
+=== origin (bf93624)
+origin:.kiro/bia-com-mcp-db-aws.json:18:        "DATABASE_URI": ****"
+origin:.kiro/mcp-db.json:12:        "DATABASE_URI": ****"
+origin:compose.yml:14:      DB_USER: ****
+origin:compose.yml:15:      DB_PWD: ****
+origin:compose.yml:16:      DB_HOST: ****
+origin:compose.yml:37:    image: ****
+origin:compose.yml:41:      - "POSTGRES_PASSWORD=****"
+origin:config/database.js:8:    process.env.DB_HOST =**** undefined ||
+origin:config/database.js:9:    process.env.DB_HOST =**** "database" ||
+origin:config/database.js:10:    process.env.DB_HOST =**** "127.0.0.1" ||
+origin:config/database.js:11:    process.env.DB_HOST =**** "localhost"
+… (118 linhas omitidas)
+```
+
+*Comando — Check our commits and classify secret values masked:*
+```bash
+P='(db_?(pwd|pass(word)?)|postgres_password|pgpassword|password|passwd|database_uri)\s*[:=]|postgres(ql)?://'
+echo '=== linhas ADICIONADAS pelos nossos commits (main..lab e docs-sessoes)'; for c in 0c80a13 a4894bd 234f5ee a37d36a; do n=$(git show --format= $c | grep -E '^\+' | grep -ciE "$P"); echo "$c $(git log -1 --format=%s $c | cut -c1-60): $n linhas"; done
+echo '=== commits que introduziram cada arquivo suspeito'; for f in .kiro/bia-com-mcp-db-aws.json .kiro/mcp-db.json rca/rca-bia-db-connectivity-2026-12-18/CHAT_LOG.md n8n/.env compose.yml; do git log --diff-filter=A --format="%h %ad %an | %s" --date=format:'%Y-%m-%d %H:%M' -- $f | tail -1 | sed "s|^|$f: |"; done
+echo '=== classificação dos valores (sem exibir)'; python3 -I - <<'EOF'
+import re,subprocess
+def show(p): return subprocess.run(['git','show','origin/main:'+p],capture_output=True,text=True).stdout
+comp=show('compose.yml'); dev=set(re.findall(r'(?:DB_PWD:****"?([^"\s]+)',comp))
+for p in ['.kiro/bia-com-mcp-db-aws.json','.kiro/mcp-db.json']:
+    for u in re.findall(r'postgres(?:ql)?://[^"\s]+',show(p)):
+        m=re.match(r'postgres(?:ql)?://([^:@/]*)(?::([^@]*))?@([^:/]+)',u)
+        if m:
+            pw=m.group(2) or ''; host=m.group(3)
+            print(f'{p}: URI com senha={"sim" if pw else "não"} len={len(pw)} igual_dev_compose={pw in dev} placeholder={bool(re.search(r"senha|password|<|\$\{|xxx|changeme",pw,re.I))} host_rds={"rds.amazonaws.com" in host} host_local={host in ("localhost","127.0.0.1","database")}')
+t=show('rca/rca-bia-db-connectivity-2026-12-18/CHAT_LOG.md')
+for ln,l in enumerate(t.splitlines(),1):
+    m=re.search(r'(DB_PWD\s*=\s*|PGPASSWORD=****"?([^"\s\\]+)',l)
+    if m:
+        v=m.group(2); print(f'CHAT_LOG.md:{ln}: len={len(v)} igual_dev_compose={v in dev} placeholder={bool(re.search(r"senha|password|<|\$|\*|xxx",v,re.I))}')
+    if 'rds.amazonaws.com' in l and ln<200: print(f'CHAT_LOG.md:{ln}: cita endpoint RDS')
+print('compose dev: valores distintos =',len(dev))
+EOF
+```
+```text
+Exit code 1
+=== linhas ADICIONADAS pelos nossos commits (main..lab e docs-sessoes)
+0c80a13 docs: versiona setup do Claude Code (CLAUDE.md, settings, ag: 0 linhas
+a4894bd feat: adiciona skills /novo-lab e /rca e fluxo de labs: 0 linhas
+234f5ee feat(lab): blue-green-deployment com Terraform de import (pl: 0 linhas
+a37d36a docs: histórico da sessão de 2026-12-20 (setup, fluxo de lab: 1 linhas
+=== commits que introduziram cada arquivo suspeito
+.kiro/bia-com-mcp-db-aws.json: db2424f 2026-07-30 16:14 Henrylle Maia | ajuste no mcp para contemplar o da aws
+.kiro/mcp-db.json: 923e3b3 2026-01-26 15:57 Henrylle Maia | migrando do .amazonq para .kiro
+rca/rca-bia-db-connectivity-2026-12-18/CHAT_LOG.md: 8e45460 2026-12-18 19:50 Lucas Araujo e Silva | docs: adiciona RCA rca-bia-db-connectivity-2026-12-18
+n8n/.env: d4f6dea 2026-06-27 09:21 Henrylle Maia | docs para referencia da ia para o n8n single mode e queue mode
+compose.yml: 8536f35 2025-07-24 18:16 Henrylle Maia | ajustes para o projeto
+… (5 linhas omitidas)
+```
+
+**Claude:**
+
+O erro foi de sintaxe no script, que nunca chegou a rodar. O `a37d36a` (histórico) não foi enviado ao GitHub, então não pode ter disparado o alerta. Corrijo o script e rodo a classificação:
+
+
+*Comando — Classify secret values without printing them:*
+```bash
+python3 -I - <<'EOF'
+import re,subprocess
+def show(p): return subprocess.run(['git','show','origin/main:'+p],capture_output=True,text=True).stdout
+PH=re.compile(r'senha|password|<|\$|\*|xxx|changeme',re.I)
+comp=show('compose.yml'); dev=set(re.findall(r'(?:DB_PWD:****"?([^"\s]+)',comp))
+print('compose.yml (dev local): valores de senha distintos =',len(dev), '| placeholder =',[bool(PH.search(v)) for v in dev])
+for p in ['.kiro/bia-com-mcp-db-aws.json','.kiro/mcp-db.json']:
+    for u in re.findall(r'postgres(?:ql)?://[^"\s]+',show(p)):
+        m=re.match(r'postgres(?:ql)?://([^:@/]*)(?::([^@]*))?@([^:/]+)',u)
+        if not m: continue
+        pw=m.group(2) or ''; host=m.group(3)
+        r=dict(senha=bool(pw),len=len(pw),igual_dev=pw in dev,placeholder=bool(PH.search(pw)),host_rds='rds.amazonaws.com' in host,host_local=host in ('localhost','127.0.0.1','database'))
+        print(p,r)
+t=show('rca/rca-bia-db-connectivity-2026-12-18/CHAT_LOG.md')
+for ln,l in enumerate(t.splitlines(),1):
+    m=re.search(r'(DB_PWD\s*=\s*|PGPASSWORD=****"?([^"\s\\]+)',l)
+    if m:
+        v=m.group(2); print('CHAT_LOG.md:%d len=%d igual_dev=%s placeholder=%s'%(ln,len(v),v in dev,bool(PH.search(v))))
+    if 'rds.amazonaws.com' in l: print('CHAT_LOG.md:%d cita endpoint RDS'%ln)
+EOF
+echo '=== a37d36a (local, sem push): linha encontrada'; git show --format= a37d36a | grep -nE '^\+' | grep -iE '(db_?(pwd|pass(word)?)|postgres_password|pgpassword|password|passwd|database_uri)\s*[:=]|postgres(ql)?://' | sed -E 's/([:=]\s*)\S+/\1****/g' | cut -c1-140
+echo '=== push de hoje: commits novos no GitHub'; git log --format='%h %an %ad | %s' --date=format:%H:%M origin/main..origin/claude/lab-blue-green-deployment
+```
+```text
+compose.yml (dev local): valores de senha distintos = 1 | placeholder = [False]
+.kiro/bia-com-mcp-db-aws.json {'senha': True, 'len': 8, 'igual_dev': True, 'placeholder': False, 'host_rds': False, 'host_local': True}
+.kiro/mcp-db.json {'senha': True, 'len': 8, 'igual_dev': True, 'placeholder': False, 'host_rds': False, 'host_local': True}
+CHAT_LOG.md:41 cita endpoint RDS
+CHAT_LOG.md:78 len=20 igual_dev=False placeholder=False
+CHAT_LOG.md:80 cita endpoint RDS
+CHAT_LOG.md:121 len=3 igual_dev=False placeholder=False
+CHAT_LOG.md:122 cita endpoint RDS
+CHAT_LOG.md:140 len=20 igual_dev=False placeholder=False
+CHAT_LOG.md:142 cita endpoint RDS
+CHAT_LOG.md:178 cita endpoint RDS
+CHAT_LOG.md:180 len=20 igual_dev=False placeholder=False
+… (7 linhas omitidas)
+```
+
+**Claude:**
+
+Verifiquei, só com leitura e sem exibir valores. O alerta não veio de nada que publicamos hoje. A causa mais provável é uma senha real do RDS, que já está publicada em `main`.
+
+#### Causa provável: `rca/rca-bia-db-connectivity-2026-12-18/CHAT_LOG.md`
+- O arquivo entrou pelo commit `8e45460` ("docs: adiciona RCA…"), de 18/12, e está em `main` e em todas as branches derivadas.
+- As linhas 78, 140 e 180 têm `DB_PWD = **** com 20 caracteres. Não é placeholder nem a senha padrão do `compose.yml`, e aparece junto do **endpoint do RDS** (linhas 80, 142 e 178). Tudo indica que é a senha real do RDS `bia`.
+- A linha 121 tem um `PGPASSWORD=**** de 3 caracteres, provavelmente cortado.
+- O repositório é **público**, então essa credencial está exposta desde 18/12.
+- O risco imediato é menor porque o RDS `bia` está **parado** e com `PubliclyAccessible=False`, e o `bia-db` só aceita conexões vindas de SGs internos. Mesmo assim, a senha tem de ser tratada como **comprometida**.
+
+#### Outras ocorrências (menor risco, já estavam no upstream `henrylle/bia`)
+- `compose.yml` e `.kiro/mcp-db.json` / `.kiro/bia-com-mcp-db-aws.json` têm a senha do Postgres **local** de desenvolvimento (host `localhost`/`database`, a mesma do compose). É conhecida e já está registrada no CLAUDE.md. O GitGuardian pode ter apontado uma delas também.
+- `n8n/.env` e `n8n/n8n-queue-mode.md` só têm placeholders (`SENHA_DB`, `<senha_gerada>`).
+
+#### O que publicamos hoje: nada encontrado
+- Os commits `0c80a13`, `a4894bd` e `234f5ee` não adicionaram nenhuma linha com atribuição de senha ou connection string.
+- O `d2309f9` é o seu upload sem alterações.
+- O histórico `a37d36a` não foi enviado ao GitHub. A única ocorrência nele é uma frase que descreve a varredura, sem valor.
+
+Para confirmar o arquivo exato, veja no e-mail ou no painel do GitGuardian o link do commit ou do arquivo. Eu não tenho acesso a esse painel.
+
+#### Recomendação (cada passo é um plano separado, nada foi executado)
+1. **Trocar a senha do RDS (N3).** É a única correção real, porque o histórico público já pode ter sido copiado. O RDS está parado, então é preciso ligá-lo antes do `modify-db-instance --master-user-password`, e isso tem custo enquanto estiver ligado. Depois, criar uma nova revisão da task definition com a senha nova e ajustar os túneis e o compose da **bia-dev**, que é a porteira do RDS. Isso precisa ser combinado com você.
+2. **Mascarar o `CHAT_LOG.md` via PR (N2).** Trocar o valor por `****` evita que a senha continue se espalhando, mas ela fica no histórico do git.
+3. **Reescrever o histórico (N3, não recomendo).** Seria `git filter-repo` com force push em `main`. O CLAUDE.md proíbe reescrever histórico, quebra as branches e os PRs abertos, e não adianta sem a troca de senha.
+4. **Prevenção (N1/N2).** Um hook de pre-commit com `gitleaks` e uma regra na skill `/rca` para mascarar credenciais vindas de logs e chats, que foi o caminho por onde essa vazou.
+5. Depois da troca de senha, marcar o incidente como resolvido no GitGuardian. Isso você faz pelo painel.
+
+Quer que eu prepare primeiro o plano N3 de troca da senha do RDS, ou o PR N2 que mascara o CHAT_LOG.md?
+
+
+---
+
+## 16. Lucas (16:01)
+
+Ok, pode seguir com a recomendação. Para o e-mail foi aqui https://github.com/lucasaraujo07/bia/commit/8e4546003ec072becc676ca450955114a5e3f365#diff-49f36776f7c3e9e83eef88da407c26eb54f20d48c7ed821dc84fa279cae65c67R78 ?
+
+
+*Comando — Confirm alert file and collect RDS rotation evidence:*
+```bash
+echo -n 'rca/rca-bia-db-connectivity-2026-12-18/CHAT_LOG.md' | sha256sum | cut -c1-64; echo '49f36776f7c3e9e83eef88da407c26eb54f20d48c7ed821dc84fa279cae65c67 (âncora do link)'; git show 8e45460:rca/rca-bia-db-connectivity-2026-12-18/CHAT_LOG.md | sed -n '78p' | sed -E 's/(=\s*)"?[^" ]+"?/\1****/'
+echo '=== RDS'; aws rds describe-db-instances --query 'DBInstances[].{id:DBInstanceIdentifier,st:DBInstanceStatus,eng:Engine,ver:EngineVersion,cls:DBInstanceClass,pub:PubliclyAccessible,user:MasterUsername,secretMgr:MasterUserSecret.SecretArn,sg:VpcSecurityGroups[].VpcSecurityGroupId}' --output json
+echo '=== task defs com DB_PWD (só nomes de famílias/revisões ativas)'; for f in $(aws ecs list-task-definition-families --status ACTIVE --query 'families[]' --output text); do r=$(aws ecs describe-task-definition --task-definition $f --query "taskDefinition.[revision, length(containerDefinitions[].environment[?name=='DB_PWD'][])]" --output text); echo "$f $r"; done
+echo '=== serviços'; aws ecs describe-services --cluster cluster-bia-alb --services service-bia-alb-bg --query 'services[0].[desiredCount,runningCount,taskDefinition]' --output text
+echo '=== bia-dev'; aws ec2 describe-instances --filters Name=tag:Name,Values=bia-dev --query 'Reservations[].Instances[].[InstanceId,State.Name]' --output text
+echo '=== commit 8e45460 em quais refs remotas'; git branch -r --contains 8e45460
+```
+```text
+49f36776f7c3e9e83eef88da407c26eb54f20d48c7ed821dc84fa279cae65c67
+49f36776f7c3e9e83eef88da407c26eb54f20d48c7ed821dc84fa279cae65c67 (âncora do link)
+    DB_PWD  = ****
+=== RDS
+[
+    {
+        "id": "bia",
+        "st": "stopped",
+        "eng": "postgres",
+        "ver": "18.3",
+        "cls": "db.t3.micro",
+        "pub": false,
+… (19 linhas omitidas)
+```
+
+**Claude:**
+
+O link confirma: a âncora `49f36776…` é o SHA-256 do caminho `rca/rca-bia-db-connectivity-2026-12-18/CHAT_LOG.md`, e `R78` é a linha 78, que tem `DB_PWD = **** É a senha do RDS `bia`, publicada pelo commit `8e45460`, que hoje está em `main` e nas três branches `claude/*`.
+
+Seguir a recomendação inclui trocar a senha do RDS, que é N3. Pelo protocolo, isso exige `APROVADO` mais o nome do recurso. Abaixo estão os planos. Ainda não executei nada.
+
+---
+
+#### Plano 1: trocar a senha do RDS `bia` (N3, com N2 junto)
+
+🔎 **CONTEXTO.** A senha do usuário master `postgres` está pública desde 18/12. Mascarar o arquivo não resolve, porque o histórico já pode ter sido copiado. A única correção é trocar a senha.
+
+📋 **EVIDÊNCIA**
+- **RDS:** `bia`, postgres 18.3, db.t3.micro, **parado**, `PubliclyAccessible=false`, SG `bia-db`. Não usa a senha gerenciada pelo Secrets Manager.
+- **Quem usa a senha:**
+  - a task definition `task-def-bia-alb:27`, com `DB_PWD` no `environment`; o serviço `service-bia-alb-bg` está com desired 0;
+  - a bia-dev, como porteira do RDS (hoje está parada).
+
+**Divisão de tarefas.** Eu nunca vejo nem gravo a senha nova, por causa da seção 5.3 do CLAUDE.md. Por isso, os passos que lidam com o valor ficam com você.
+
+🛠️ **PLANO**
+1. **Eu, N2:** `aws rds start-db-instance --db-instance-identifier bia` e espero `available`, que leva uns 5 a 10 min.
+2. **Você, N3:** no console do RDS, em `bia` → Modify → New master password, com Apply immediately. Pela CLI, numa sessão sua:
+   ```bash
+   read -rs NOVA && aws rds modify-db-instance --db-instance-identifier bia --master-user-password "$NOVA" --apply-immediately && unset NOVA
+   ```
+3. **Eu, N0:** `aws rds describe-events --source-identifier bia --source-type db-instance --duration 30`, para confirmar o evento de troca de senha.
+4. **Você:** no console do ECS, crie a revisão nova a partir da `task-def-bia-alb:27` ("Create new revision"), trocando só o valor de `DB_PWD`. Isso gera a `:28`.
+5. **Eu, N2:** `aws ecs update-service --cluster cluster-bia-alb --service service-bia-alb-bg --task-definition task-def-bia-alb:28`.
+   - É obrigatório: o deploy do pipeline parte da task definition atual do serviço. Se o serviço ficar na `:27`, o próximo deploy volta com a senha antiga.
+   - Com desired 0, nenhuma task sobe.
+6. **Você:** atualize o compose e os túneis da bia-dev e teste a conexão. Se puder, confirme também que a senha antiga é recusada. A bia-dev-claude não tem rota até o RDS: o `bia-db` só aceita conexões da bia-dev, do bia-ec2 e do bia-web.
+7. **Eu, N2:** `aws rds stop-db-instance --db-instance-identifier bia`, se você quiser desligar o RDS depois do teste.
+
+⚠️ **RISCO/IMPACTO.**
+- Enquanto a bia-dev não for atualizada, ela não conecta no banco.
+- A aplicação não sai do ar, porque o serviço já está em 0.
+- O RDS ligado custa cerca de US$ 0,018/h.
+- As revisões antigas (`:1` a `:27`) continuam com a senha antiga em texto puro, mas ela deixa de valer.
+- Se essa senha for usada em qualquer outro lugar, troque lá também.
+
+↩️ **ROLLBACK.** Não existe voltar para a senha antiga, que está comprometida. Se algo quebrar, defina outra senha nova pelo mesmo passo 2.
+
+✅ **VALIDAÇÃO**
+- O evento de troca de senha aparece no RDS.
+- `describe-services` mostra o serviço na `:28`.
+- O seu teste de conexão na bia-dev passa.
+
+Nível: **N3**. Aguardo **"APROVADO bia"**.
+
+---
+
+#### Plano 2: mascarar o `CHAT_LOG.md` (N1+N2)
+
+1. `git switch -c claude/fix-mascara-chatlog origin/main`
+2. Trocar os valores das linhas 78, 121, 140 e 180 por `****`, com `sed` sem exibir nada. Depois, a varredura no diff staged precisa voltar vazia.
+3. Commit `fix(rca): mascara credencial do RDS no CHAT_LOG`, push e `gh pr create --repo lucasaraujo07/bia --base main`.
+
+O merge em `main` é N3 e dispara build, como já vimos. Mascarar sem trocar a senha não resolve nada, então este plano vem **depois** do Plano 1.
+
+Nível: **N2**. Aguardo **"APROVADO"**.
+
+---
+
+#### Plano 3: prevenção (N1+N2)
+
+1. Na skill `/rca` (branch `claude/fluxo-labs`, que atualiza o PR #2): acrescentar a regra "mascarar toda credencial vinda de logs, chats ou env antes de gravar o RCA, e varrer o arquivo antes da entrega". O vazamento veio de um CHAT_LOG colado num RCA.
+2. Na bia-dev-claude: instalar o `gitleaks` pelo release oficial no GitHub, com checksum conferido, e criar um hook `pre-commit` local (`.githooks/pre-commit` + `git config core.hooksPath .githooks`) que barra commits com segredo.
+
+Nível: **N1** (hook local) e **N2** (push da skill). Aguardo **"APROVADO"**.
+
+---
+
+**Fica com você:** depois da troca de senha, marcar o incidente como resolvido no painel do GitGuardian.
+
+Aprova a troca de senha do RDS bia (Plano 1) respondendo "APROVADO bia", e os Planos 2 e 3 respondendo "APROVADO"?
+
+
+---
+
+## 17. Lucas (16:07)
+
+aprovado
+
+
+**Claude:**
+
+Você respondeu "aprovado" sem o nome do recurso. Pelo protocolo, isso libera só os Planos 2 e 3; a troca de senha (Plano 1, N3) continua esperando o "APROVADO bia". O Plano 2 também vou segurar: abrir agora, num repositório público, um PR chamado "mascara credencial do RDS" chamaria atenção para uma senha que ainda vale. Ele entra logo depois da troca. Começo pelo Plano 3.
+
+
+*Comando — Switch to fluxo-labs, view rca delivery section, get gitleaks release:*
+```bash
+git status -sb | head -1 && git switch -q claude/fluxo-labs && git status -sb | head -1 && grep -n '## 6. Entrega' -A 6 .claude/skills/rca/SKILL.md && gh api repos/gitleaks/gitleaks/releases/latest --jq '.tag_name, (.assets[] | select(.name|test("linux_x64.tar.gz$|checksums.txt$")) | .name)'
+```
+```text
+#### claude/docs-sessoes
+#### claude/fluxo-labs
+94:## 6. Entrega
+95-
+96-- Siga exatamente `docs/claude/templates/RCA.md`.
+97-- Slug: `TZ=America/Sao_Paulo date +%F` + título curto em kebab-case.
+98-- Com lab: `labs/<lab>/rca/AAAA-MM-DD-<slug>.md`. Sem lab: `docs/rca/AAAA-MM-DD-<slug>.md`.
+99-- Gravar o arquivo é N1: mostre o rascunho e aguarde APROVADO. Commit e PR seguem o protocolo.
+100-
+v8.30.1
+gitleaks_8.30.1_checksums.txt
+gitleaks_8.30.1_linux_x64.tar.gz
+```
+
+*Comando — Add masking rule to rca skill, install verified gitleaks:*
+```bash
+python3 - <<'EOF'
+p='.claude/skills/rca/SKILL.md'; s=open(p,encoding='utf-8').read()
+old="## 6. Entrega\n\n"
+new="""## 6. Entrega
+
+**Credenciais: nunca no RCA.** Este repositório é público, e um RCA anterior vazou a senha do RDS ao colar um CHAT_LOG (alerta do GitGuardian, commit `8e45460`).
+- Antes de gravar, mascare como `****` todo valor de senha, token, connection string ou variável sensível (`DB_PWD`, `PGPASSWORD`, `*_PASSWORD`, `*_SECRET`, `postgres://user:senha@`) vindo de logs, chats, `environment` ou saídas de comando. Nomes de variáveis podem ficar, valores não.
+- Não anexe chats ou logs brutos. Cite só o trecho necessário, já mascarado.
+- Antes da entrega, varra o arquivo: `gitleaks dir <arquivo> --no-banner` e `grep -nEi '(pwd|pass(word)?|secret|token)\\s*[:=]\\s*[^*[:space:]]|://[^:/ ]+:[^@ ]+@' <arquivo>`. Os dois precisam voltar vazios.
+
+"""
+assert s.count(old)==1; open(p,'w',encoding='utf-8').write(s.replace(old,new,1))
+EOF
+sed -n '94,103p' .claude/skills/rca/SKILL.md
+D=/tmp/claude-1000/s/049592512024/scratchpad/gitleaks && mkdir -p $D && cd $D && V=8.30.1 && for f in gitleaks_${V}_linux_x64.tar.gz gitleaks_${V}_checksums.txt; do curl -fsSLO https://github.com/gitleaks/gitleaks/releases/download/v$V/$f; done && grep linux_x64.tar.gz gitleaks_${V}_checksums.txt | sha256sum -c - && tar -xzf gitleaks_${V}_linux_x64.tar.gz gitleaks && mkdir -p ~/.local/bin && install -m 0755 gitleaks ~/.local/bin/gitleaks && ~/.local/bin/gitleaks version && ~/.local/bin/gitleaks git --help 2>&1 | grep -E 'pre-commit|staged' | head
+```
+```text
+#### 6. Entrega
+
+**Credenciais: nunca no RCA.** Este repositório é público, e um RCA anterior vazou a senha do RDS ao colar um CHAT_LOG (alerta do GitGuardian, commit `8e45460`).
+- Antes de gravar, mascare como `****` todo valor de senha, token, connection string ou variável sensível (`DB_PWD`, `PGPASSWORD`, `*_PASSWORD`, `*_SECRET`, `postgres://user:senha@`) vindo de logs, chats, `environment` ou saídas de comando. Nomes de variáveis podem ficar, valores não.
+- Não anexe chats ou logs brutos. Cite só o trecho necessário, já mascarado.
+- Antes da entrega, varra o arquivo: `gitleaks dir <arquivo> --no-banner` e `grep -nEi '(pwd|pass(word)?|secret|token)\s*[:=]\s*[^*[:space:]]|://[^:/ ]+:[^@ ]+@' <arquivo>`. Os dois precisam voltar vazios.
+
+- Siga exatamente `docs/claude/templates/RCA.md`.
+- Slug: `TZ=America/Sao_Paulo date +%F` + título curto em kebab-case.
+- Com lab: `labs/<lab>/rca/AAAA-MM-DD-<slug>.md`. Sem lab: `docs/rca/AAAA-MM-DD-<slug>.md`.
+gitleaks_8.30.1_linux_x64.tar.gz: OK
+8.30.1
+… (3 linhas omitidas)
+```
+
+**Claude:**
+
+A checksum do gitleaks 8.30.1 conferiu e o binário foi instalado em `~/.local/bin`. Agora crio o hook e testo se ele detecta o vazamento real, com `--redact` para não exibir o valor:
+
+
+*Comando — Create pre-commit hook, test detection and blocking:*
+```bash
+mkdir -p .githooks && cat > .githooks/pre-commit <<'EOF'
+#!/usr/bin/env bash
+# Barra commits com segredos no conteúdo staged (gitleaks). Repositório público.
+# Ativar: git config core.hooksPath .githooks
+GL="$(command -v gitleaks || echo "$HOME/.local/bin/gitleaks")"
+if [ ! -x "$GL" ]; then
+  echo "pre-commit: gitleaks não encontrado; instale antes de commitar." >&2
+  exit 1
+fi
+exec "$GL" git --pre-commit --staged --redact --no-banner -v
+EOF
+chmod +x .githooks/pre-commit && git config core.hooksPath .githooks && git config --get core.hooksPath
+echo '=== teste 1: detecta o vazamento real (valor redigido)'; ~/.local/bin/gitleaks dir rca/rca-bia-db-connectivity-2026-12-18/CHAT_LOG.md --redact --no-banner 2>&1 | grep -E 'RuleID|File|Line|leaks found|no leaks' | head -12
+echo '=== teste 2: hook barra segredo staged'; T=/tmp/claude-1000/s/049592512024/scratchpad/hooktest && rm -rf $T && git init -q $T && cp .githooks/pre-commit $T/.git/hooks/ && cd $T && printf 'aws_key = "AKIA%s"\n' "QYLPMN5HHHFPZAM2" > f.txt && git add f.txt && (git -c user.name=t -c user.email=t@t commit -qm t >/dev/null 2>&1; echo "commit com segredo rc=$? (≠0 = barrado)") && printf 'ok\n' > f.txt && git add f.txt && (git -c user.name=t -c user.email=t@t commit -qm t >/dev/null 2>&1; echo "commit limpo rc=$? (0 = passou)")
+```
+```text
+.githooks
+=== teste 1: detecta o vazamento real (valor redigido)
+[90m7:08PM[0m [32mINF[0m [1mno leaks found[0m
+=== teste 2: hook barra segredo staged
+commit com segredo rc=1 (≠0 = barrado)
+commit limpo rc=0 (0 = passou)
+Shell cwd was reset to /home/ec2-user/bia
+```
+
+*Comando — Add custom gitleaks rules and test on real leak:*
+```bash
+cat > .gitleaks.toml <<'EOF'
+# Regras do gitleaks para o projeto BIA (repositório público).
+# Mantém as regras padrão e acrescenta atribuições genéricas de senha de banco,
+# o tipo que vazou no RCA de 2026-12-18 (GitGuardian "Generic Database Assignment").
+[extend]
+useDefault = true
+
+[[rules]]
+id = "bia-generic-db-password"
+description = "Atribuição de senha de banco (DB_PWD, PGPASSWORD, *_PASSWORD, password:****"
+regex = '''(?i)\b(?:db_?pwd|db_?pass(?:word)?|pgpassword|postgres_password|[a-z0-9_]*_password|password|passwd)\b["']?\s*[:=]\s*["']?([^\s"',;\\]{3,})'''
+secretGroup = 1
+keywords = ["pwd", "pass"]
+  [[rules.allowlists]]
+  description = "placeholders e referências, não valores"
+  regexTarget = "secret"
+  regexes = [
+    '''^\*+$''',
+    '''^(?i)(senha|password|changeme|example|exemplo|xxx+)''',
+    '''^<.*>?$''',
+    '''^\$''',
+    '''^process\.env''',
+    '''^(?i)(null|none|true|false|undefined)$''',
+  ]
+
+[[rules]]
+id = "bia-db-connection-string"
+description = "Connection string com senha embutida"
+regex = '''(?i)\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis)://[^:/\s@]+:([^@\s]{3,})@'''
+secretGroup = 1
+keywords = ["://"]
+EOF
+GL=~/.local/bin/gitleaks
+echo '=== CHAT_LOG (vazamento real)'; $GL dir rca/rca-bia-db-connectivity-2026-12-18/CHAT_LOG.md -c .gitleaks.toml --redact --no-banner --report-format json --report-path /tmp/claude-1000/s/049592512024/scratchpad/gl.json >/dev/null 2>&1; python3 -I -c "import json;d=json.load(open('/tmp/claude-1000/s/049592512024/scratchpad/gl.json'));[print(x['RuleID'],x['File'].split('/')[-1]+':'+str(x['StartLine'])) for x in d]"
+echo '=== falsos positivos? skills, labs, CLAUDE.md, docs/claude'; $GL dir .claude/skills -c .gitleaks.toml --redact --no-banner 2>&1 | grep -oE 'leaks found: [0-9]+|no leaks found'; for p in CLAUDE.md docs/claude; do $GL dir $p -c .gitleaks.toml --redact --no-banner 2>&1 | grep -oE 'leaks found: [0-9]+|no leaks found' | sed "s|^|$p: |"; done; git show claude/lab-blue-green-deployment:labs >/dev/null 2>&1 && echo "(labs está em outra branch)"
+```
+```text
+=== CHAT_LOG (vazamento real)
+bia-generic-db-password CHAT_LOG.md:78
+bia-generic-db-password CHAT_LOG.md:140
+bia-generic-db-password CHAT_LOG.md:180
+=== falsos positivos? skills, labs, CLAUDE.md, docs/claude
+leaks found: 1
+CLAUDE.md: no leaks found
+docs/claude: no leaks found
+(labs está em outra branch)
+```
+
+**Claude:**
+
+As três linhas do vazamento real (78, 140 e 180) agora são detectadas. Há um achado nas skills; vejo qual é:
+
+
+*Comando — Show the skills finding (redacted):*
+```bash
+~/.local/bin/gitleaks dir .claude/skills -c .gitleaks.toml --redact --no-banner --report-format json --report-path /tmp/claude-1000/s/049592512024/scratchpad/gl2.json >/dev/null 2>&1; python3 -I -c "import json;[print(x['RuleID'],x['File']+':'+str(x['StartLine']),repr(x['Match'][:60])) for x in json.load(open('/tmp/claude-1000/s/049592512024/scratchpad/gl2.json'))]"
+```
+```text
+bia-db-connection-string .claude/skills/rca/SKILL.md:97 'postgres://user:****@'
+```
+
+**Claude:**
+
+É um falso positivo: o exemplo `postgres://user:senha@` que acabei de escrever na própria skill. Acrescento a lista de placeholders também à regra de connection string:
+
+
+*Comando — Allowlist placeholders and rescan all our content:*
+```bash
+cat >> .gitleaks.toml <<'EOF'
+  [[rules.allowlists]]
+  description = "placeholders, não valores"
+  regexTarget = "secret"
+  regexes = [
+    '''^\*+$''',
+    '''^(?i)(senha|password|pass|changeme|example|exemplo|xxx+)$''',
+    '''^<.*>$''',
+    '''^\$''',
+  ]
+EOF
+GL=~/.local/bin/gitleaks; for p in .claude/skills CLAUDE.md docs/claude .gitleaks.toml .githooks; do $GL dir $p -c .gitleaks.toml --redact --no-banner 2>&1 | grep -oE 'leaks found: [0-9]+|no leaks found' | sed "s|^|$p: |"; done
+$GL dir rca/rca-bia-db-connectivity-2026-12-18/CHAT_LOG.md -c .gitleaks.toml --redact --no-banner 2>&1 | grep -oE 'leaks found: [0-9]+' | sed 's|^|CHAT_LOG (deve achar 3): |'
+for b in claude/lab-blue-green-deployment claude/docs-sessoes; do T=/tmp/claude-1000/s/049592512024/scratchpad/wt-$(echo $b|tr / -); rm -rf $T; mkdir -p $T; git archive $b labs docs/sessoes 2>/dev/null | tar -x -C $T; $GL dir $T -c .gitleaks.toml --redact --no-banner 2>&1 | grep -oE 'leaks found: [0-9]+|no leaks found' | sed "s|^|$b (labs/sessoes): |"; done
+```
+```text
+.claude/skills: no leaks found
+CLAUDE.md: no leaks found
+docs/claude: no leaks found
+.gitleaks.toml: no leaks found
+.githooks: no leaks found
+CHAT_LOG (deve achar 3): leaks found: 3
+tar: This does not look like a tar archive
+tar: Exiting with failure status due to previous errors
+claude/lab-blue-green-deployment (labs/sessoes): no leaks found
+claude/docs-sessoes (labs/sessoes): no leaks found
+```
+
+**Claude:**
+
+O primeiro `git archive` falhou porque `docs/sessoes` não existe na branch do lab, então aquele "no leaks" não vale. Refaço a varredura separando por caminho:
+
+
+*Comando — Rescan lab and history content per branch:*
+```bash
+GL=~/.local/bin/gitleaks; for spec in claude/lab-blue-green-deployment:labs claude/docs-sessoes:docs/sessoes; do b=${spec%%:*}; p=${spec#*:}; T=/tmp/claude-1000/s/049592512024/scratchpad/wt-$(echo $b|tr / -); rm -rf $T; mkdir -p $T; git archive $b $p | tar -x -C $T && n=$(find $T -type f | wc -l) && echo "$b:$p ($n arquivos): $($GL dir $T -c .gitleaks.toml --redact --no-banner 2>&1 | grep -oE 'leaks found: [0-9]+|no leaks found')"; done
+```
+```text
+claude/lab-blue-green-deployment:labs (12 arquivos): no leaks found
+claude/docs-sessoes:docs/sessoes (1 arquivos): no leaks found
+```
+
+**Claude:**
+
+Todo o conteúdo que publicamos (skills, CLAUDE.md, labs, histórico) passa limpo. Faço o commit da regra na skill `/rca`, que já passa pelo hook novo, e o push que atualiza o PR #2:
+
+
+*Comando — Commit rca skill fix through hook and push:*
+```bash
+git add .claude/skills/rca/SKILL.md && git diff --staged --stat && git commit -F - <<'EOF' 2>&1 | grep -vE '^\s*$' | tail -4
+fix(rca): proíbe credenciais no RCA e exige varredura antes da entrega
+
+Um RCA anterior vazou a senha do RDS ao colar um CHAT_LOG (alerta do
+GitGuardian no commit 8e45460). A skill passa a exigir mascaramento de
+valores sensíveis, proíbe anexar chats ou logs brutos e roda gitleaks
+mais grep no arquivo antes da entrega.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+EOF
+git log --oneline -1 && git push origin claude/fluxo-labs 2>&1 | tail -1 && gh pr view 2 --repo lucasaraujo07/bia --json headRefOid,state --jq '"PR #2 \(.state) head=\(.headRefOid[0:7])"' && git status -sb --untracked-files=all | head -5
+```
+```text
+.claude/skills/rca/SKILL.md | 5 +++++
+ 1 file changed, 5 insertions(+)
+[90m7:23PM[0m [32mINF[0m [1mscanned ~744 bytes (744 bytes) in 132ms[0m
+[90m7:23PM[0m [32mINF[0m [1mno leaks found[0m
+[claude/fluxo-labs ab0a06b] fix(rca): proíbe credenciais no RCA e exige varredura antes da entrega
+ 1 file changed, 5 insertions(+)
+ab0a06b fix(rca): proíbe credenciais no RCA e exige varredura antes da entrega
+   a4894bd..ab0a06b  claude/fluxo-labs -> claude/fluxo-labs
+PR #2 OPEN head=a4894bd
+#### claude/fluxo-labs
+?? .githooks/pre-commit
+?? .gitleaks.toml
+```
+
+*Comando — Recheck PR #2 head after push:*
+```bash
+sleep 5; gh pr view 2 --repo lucasaraujo07/bia --json headRefOid --jq '.headRefOid[0:7]'; git -C /home/ec2-user/bia ls-remote --heads origin claude/fluxo-labs | cut -c1-7
+```
+```text
+ab0a06b
+ab0a06b
+```
+
+**Claude:**
+
+Terminei o Plano 3 (prevenção). A troca de senha do RDS (Plano 1) ainda não foi feita, e o Plano 2 (mascarar o arquivo) segurei de propósito até ela acontecer.
+
+**Confirmação do alerta.** A âncora do link do GitGuardian é o hash de `rca/rca-bia-db-connectivity-2026-12-18/CHAT_LOG.md`, e `R78` é a linha 78, com `DB_PWD = **** O arquivo entrou pelo commit `8e45460` e hoje está em `main` e nas três branches `claude/*`.
+
+**Plano 3, feito:**
+- **Skill `/rca`:** nova regra que exige mascarar senhas, tokens e connection strings, proíbe anexar chats ou logs brutos e manda varrer o arquivo com gitleaks e grep antes da entrega. Commit `ab0a06b`, enviado ao GitHub; o PR #2 já mostra `ab0a06b`.
+- **gitleaks 8.30.1:** baixado do release oficial, com checksum conferido (`OK`), e instalado em `~/.local/bin`.
+- **Hook `pre-commit`:** `.githooks/pre-commit` ativado com `core.hooksPath`.
+  - Testado num repositório descartável: barrou um commit com chave AWS e deixou passar o commit limpo.
+  - O próprio commit `ab0a06b` já passou pelo hook (`no leaks found`).
+- **Regras extras:** as regras padrão do gitleaks não detectavam esse tipo de vazamento. Criei um `.gitleaks.toml` com duas regras a mais (atribuição de senha de banco e connection string com senha), com exceção para placeholders.
+  - No CHAT_LOG, ele detecta as linhas 78, 140 e 180.
+  - Skills, CLAUDE.md, `docs/claude`, labs e o histórico passam limpos.
+
+O plano previa só o hook local, então `.githooks/pre-commit` e `.gitleaks.toml` estão na sua máquina e fora do git. Se versionar os dois, a bia-dev também fica protegida.
+
+**Plano 1 (troca de senha), parado.** É N3, e o protocolo exige "APROVADO" mais o nome do recurso; a sua resposta foi só "aprovado". Até a troca, a senha exposta continua válida. O risco imediato é baixo porque o RDS está parado, é privado e o `bia-db` só aceita conexões dos SGs internos, mas a correção real é trocar a senha.
+
+**Plano 2 (mascarar), segurado.** Abrir agora, num repositório público, um PR chamado "mascara credencial do RDS" chamaria atenção para uma senha que ainda funciona. Abro logo depois da troca.
+
+Aprova a troca de senha do RDS bia (Plano 1, com você digitando a senha nova)? Responda "APROVADO bia".
+
+Também quer que eu versione o hook e o .gitleaks.toml na branch claude/fluxo-labs (PR #2)?
+
+
+---
+
+## 18. Lucas (16:25)
+
+Aprovado todos
+
+
+**Claude:**
+
+Você aprovou "todos", mas a troca de senha continua parada: o protocolo exige o nome do recurso junto. Vou fazer agora o versionamento do hook e do `.gitleaks.toml`, que é N2.
+
+
+*Comando — Commit hook and gitleaks config, push to PR #2:*
+```bash
+git status -sb | head -1 && cat >> CLAUDE.md.tmp </dev/null; rm -f CLAUDE.md.tmp; git add .githooks/pre-commit .gitleaks.toml && git diff --staged --stat && git commit -F - <<'EOF' 2>&1 | grep -E 'leaks|\]' 
+chore(seguranca): hook pre-commit com gitleaks e regras para senhas de banco
+
+- .githooks/pre-commit roda gitleaks no conteúdo staged (--redact)
+- .gitleaks.toml estende as regras padrão com atribuição de senha de
+  banco e connection string com senha (tipo do alerta GitGuardian do
+  commit 8e45460), com exceção para placeholders
+- ativar em cada máquina: git config core.hooksPath .githooks
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+EOF
+git push origin claude/fluxo-labs 2>&1 | tail -1; sleep 3; gh pr view 2 --repo lucasaraujo07/bia --json headRefOid --jq '"PR #2 head=\(.headRefOid[0:7])"'; git status -sb | head -1
+```
+```text
+#### claude/fluxo-labs
+ .githooks/pre-commit |  9 +++++++++
+ .gitleaks.toml       | 39 +++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 48 insertions(+)
+[90m7:26PM[0m [32mINF[0m [1mno leaks found[0m
+[claude/fluxo-labs 3f88591] chore(seguranca): hook pre-commit com gitleaks e regras para senhas de banco
+ create mode 100644 .gitleaks.toml
+   ab0a06b..3f88591  claude/fluxo-labs -> claude/fluxo-labs
+PR #2 head=3f88591
+#### claude/fluxo-labs
+```
+
+**Claude:**
+
+Versionei o hook e as regras do gitleaks. O commit `3f88591` passou pelo próprio hook (`no leaks found`) e já está no PR #2. Na bia-dev, a proteção só vale depois que você instalar o gitleaks e rodar `git config core.hooksPath .githooks`.
+
+**Troca de senha do RDS (N3): ainda não comecei.** O protocolo da seção 5.1 do CLAUDE.md exige "APROVADO" mais o nome do recurso, justamente para que uma aprovação genérica como "todos" não dispare uma ação desse nível.
+
+Quando você aprovar, o fluxo é:
+1. Eu ligo o RDS `bia`, o que leva de 5 a 10 minutos e custa cerca de US$ 0,018/h.
+2. Você define a senha nova, pelo console ou com `read -rs`, sem que eu veja o valor.
+3. Eu confirmo o evento de troca no RDS.
+4. Você cria a revisão `:28` da task definition com o `DB_PWD` novo.
+5. Eu aponto o `service-bia-alb-bg` para a `:28`.
+6. Você atualiza a bia-dev e testa a conexão.
+7. Eu desligo o RDS, se você quiser.
+8. Por último, abro o PR que mascara o `CHAT_LOG.md` (Plano 2).
+
+Aprova trocar a senha do usuário master do RDS bia? Responda "APROVADO bia".
+
+
+---
+
+## 19. Lucas (16:27)
+
+Agora não
+
+
+*Gravou `/home/ec2-user/.claude/projects/-home-ec2-user-bia/memory/senha-rds-vazada-pendente.md`* (conteúdo no repositório ou omitido)
+
+```text
+File created successfully at: /home/ec2-user/.claude/projects/-home-ec2-user-bia/memory/senha-rds-vazada-pendente.md
+```
+
+*Comando — Add memory index pointer:*
+```bash
+M=/home/ec2-user/.claude/projects/-home-ec2-user-bia/memory/MEMORY.md; touch $M; grep -q senha-rds-vazada-pendente $M || echo '- [Senha do RDS vazada, troca pendente](senha-rds-vazada-pendente.md) — commit 8e45460 público; troca N3 adiada em 2026-12-20' >> $M; cat $M
+```
+```text
+- [Senha do RDS vazada, troca pendente](senha-rds-vazada-pendente.md) — commit 8e45460 público; troca N3 adiada em 2026-12-20
+```
+
+**Claude:**
+
+Entendido: a troca de senha fica para depois. Registrei a pendência na memória do projeto, então vou lembrar dela nas próximas sessões que mexerem em RDS, ECS ou segurança.
+
+**Pendente:**
+- **Plano 1 (N3):** trocar a senha do RDS `bia`. Até lá, a senha publicada no commit `8e45460` continua valendo. O risco imediato é baixo porque o RDS está parado e é privado, mas a exposição continua.
+- **Plano 2 (N2):** mascarar o `CHAT_LOG.md`, só depois da troca.
+- **Com você:** marcar o incidente como resolvido no GitGuardian depois da troca, e ativar o hook na bia-dev.
+
+**Já feito:** a skill `/rca` agora proíbe credenciais e exige varredura, e o hook do gitleaks com regras para senhas de banco está versionado no PR #2 (`3f88591`).
+
+O ALB `bia-alb` continua ligado, por cerca de US$ 0,03/h. Ao terminar, lembre de desligar a bia-dev-claude: `aws ec2 stop-instances --instance-ids i-0ca9930ff8a4513bd`.
+
+
+---
+
+## 20. Lucas (16:29)
+
+ok, salve no historico do chat
+
