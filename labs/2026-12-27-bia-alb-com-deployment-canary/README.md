@@ -44,16 +44,28 @@ VPC `vpc-07f729b1f94dcf36a`; subnets `subnet-0c947c10bc1107c3b` (1a) e `subnet-0
 > **Dono dos recursos:** `bia-alb` e `bia-db` também estão no Terraform de `labs/2026-12-20-blue-green-deployment`.
 > Nenhum dos dois labs teve `apply`. **Só um deve ter.** Os ARNs de listener do lab anterior já não existem.
 
-## Medir o canary
+## Monitorar o deploy canary
 
 ```bash
-# iniciar ANTES do deploy: 20 minutos, 50 acessos por rodada; só leitura
-labs/2026-12-27-bia-alb-com-deployment-canary/scripts/medir-canary.sh 20 50
+# antes ou durante o deploy; só leitura, encerra sozinho no final
+labs/2026-12-27-bia-alb-com-deployment-canary/scripts/medir-canary.sh        # padrão: até 30 min, 50 acessos por rodada
+labs/2026-12-27-bia-alb-com-deployment-canary/scripts/medir-canary.sh 20 200 # 20 min, amostra maior
 ```
 
-- Mostra os pesos do ALB e a divisão real, identificando a versão pelos arquivos CSS/JS da página.
-- Se só o back-end mudar, as versões parecem iguais: valem os pesos do ALB ou o `RequestCount` por target group.
-- Com 50 acessos, a versão nova varia de ~10% a ~30% por rodada. Use 200 para mais precisão.
+| Fase (`lifecycleStage` do ECS) | Produção | URL de teste |
+|---|---|---|
+| `SCALE_UP` | 100% atual | 100% atual |
+| `TEST_TRAFFIC_SHIFT` | 100% atual | 100% nova |
+| `PRODUCTION_TRAFFIC_SHIFT` | 20% nova por ~5 min, depois 100% | 100% nova |
+| `BAKE_TIME` | 100% nova, por ~3 min | 100% nova |
+| `CLEAN_UP` | 100% nova | 100% nova |
+
+- Mostra a fase, os pesos do ALB e a divisão medida com acessos reais nas duas URLs, além de erros HTTP e rollback.
+- Trilha: ✔ concluída, ▶ em andamento, ○ pendente, ✖ interrompida, – não observada (curta demais ou anterior ao início do script).
+- A versão é reconhecida pelos arquivos JS/CSS da página. Se só o back-end mudar, o script avisa e valem os pesos do ALB.
+- Com 50 acessos, os 20% variam de ~10% a ~30% por rodada.
+- Código de saída: 0 concluído, 1 falhou ou voltou, 2 tempo esgotado, 3 erro de consulta.
+- Testado com deploys simulados e na leitura de um deploy real já encerrado; falta acompanhar um deploy real completo.
 
 Medição de 2026-12-27, 12:41 (400 acessos, todos 200): **78% / 22%**, com pesos 80/20 no ALB.
 
