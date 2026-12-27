@@ -3,6 +3,7 @@
 # Somente leitura. Pode ser iniciado antes ou durante o deploy; encerra sozinho no final.
 #
 # Uso: medir-canary.sh [minutos máx.] [acessos por rodada na produção]     (padrão: 30 50)
+# Intervalo entre medições: 20 s (INTERVALO=10 medir-canary.sh para mudar). A troca de fase é vista em ~1 s.
 # Rever um deploy já encerrado: DEPLOY=<arn do service deployment> medir-canary.sh
 # Saída: 0 = deploy concluído | 1 = falhou, parou ou voltou | 2 = tempo esgotado | 3 = erro de consulta
 export TZ=${TZ:-America/Sao_Paulo}
@@ -10,7 +11,7 @@ CLUSTER=${CLUSTER:-cluster-bia-canary}
 SERVICO=${SERVICO:-service-bia-alb-canary}
 URL_PROD=${URL_PROD:-https://formacao.lucasaraujoesilva.com.br/}
 URL_TESTE=${URL_TESTE:-https://formacao-test.lucasaraujoesilva.com.br/}
-MIN=${1:-30}; N_PROD=${2:-50}; N_TESTE=${N_TESTE:-10}; INTERVALO=${INTERVALO:-5}
+MIN=${1:-30}; N_PROD=${2:-50}; N_TESTE=${N_TESTE:-10}; INTERVALO=${INTERVALO:-20}
 
 if [ -t 1 ]; then NEG=$'\e[1m'; VERDE=$'\e[32m'; VERM=$'\e[31m'; AMAR=$'\e[33m'; FIM=$'\e[0m'; fi
 hora() { date +%T; }
@@ -114,7 +115,7 @@ abrir_fase() {
 }
 # Entre as medições, consulta só a fase a cada ~1 s, para não perder as curtas
 esperar() {
-  local ate=$((SECONDS + INTERVALO)) x
+  local ate=$((T_MEDIDA + INTERVALO)) x
   while [ $SECONDS -lt $ate ]; do
     sleep 1
     x=$(aws ecs describe-service-deployments --service-deployment-arns "$ARN" \
@@ -136,7 +137,7 @@ if terminou "$STATUS"; then
   echo "$(hora) Nenhum deploy em andamento (último: $STATUS). Aguardando um novo por até $MIN min..."
   while [ "$ARN" = "$ANTERIOR" ] || [[ $ARN != arn:* ]]; do
     [ $SECONDS -ge $LIMITE ] && { echo "$(hora) Tempo esgotado: nenhum deploy começou."; exit 2; }
-    sleep "$INTERVALO"; read -r ARN STATUS < <(ultimo_deploy)
+    sleep 5; read -r ARN STATUS < <(ultimo_deploy)
   done
 fi
 
@@ -148,12 +149,13 @@ read -r R_PROD R_TESTE TG1 TG2 <<<"$RULES"
 # ---------- acompanhamento
 IGUAIS=0; FASE_ANT=""; T_FASE=$SECONDS; VISTA_DESDE_INICIO=0
 while :; do
+  T_MEDIDA=$SECONDS
   D=$(aws ecs describe-service-deployments --service-deployment-arns "$ARN" --output json)
   REGRAS=$(aws elbv2 describe-rules --rule-arns "$R_PROD" "$R_TESTE" --output json)
   if [ -z "$D" ] || [ -z "$REGRAS" ]; then
     echo "$(hora) Falha ao consultar a AWS, tentando de novo..."
     [ $SECONDS -ge $LIMITE ] && exit 3
-    sleep "$INTERVALO"; continue
+    sleep 5; continue
   fi
   IFS='|' read -r STATUS ETAPA MOTIVO INICIO CANARY BAKE REV_NOVA T_NOVA REV_ATUAL T_ATUAL < <(jq -r '.serviceDeployments[0] |
     [.status, .lifecycleStage // "", (.statusReason // "" | gsub("[|\n]"; " ")), (.startedAt // .createdAt),

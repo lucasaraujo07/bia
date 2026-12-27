@@ -61,6 +61,7 @@ labs/2026-12-27-bia-alb-com-deployment-canary/scripts/medir-canary.sh 20 200 # 2
 | `CLEAN_UP` | 100% nova | 100% nova |
 
 - Mostra a fase, os pesos do ALB e a divisão medida com acessos reais nas duas URLs, além de erros HTTP e rollback.
+- Mede a cada 20 s e sempre que a fase muda. Para outro intervalo: `INTERVALO=10 .../medir-canary.sh`.
 - Trilha: ✔ concluída, ▶ em andamento, ○ pendente, ✖ interrompida, – não observada (curta demais ou anterior ao início do script).
 - A versão é reconhecida pelos arquivos JS/CSS da página. Se só o back-end mudar, o script avisa e valem os pesos do ALB.
 - Com 50 acessos, os 20% variam de ~10% a ~30% por rodada.
