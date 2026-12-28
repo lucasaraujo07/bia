@@ -114,3 +114,8 @@ import {
   to = aws_vpc_security_group_egress_rule.db_all
   id = "sgr-03125bc2156c31b27"
 }
+
+import {
+  to = aws_cloudwatch_metric_alarm.canary_5xx
+  id = "bia-alb-canary-5xx"
+}

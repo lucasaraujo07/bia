@@ -5,7 +5,7 @@
 | Data | 2026-12-27 |
 | Cenário das rules | Nenhum dos três: ALB + Fargate (`awsvpc`) com canary nativo do ECS. O mais próximo é o 3, sem cache |
 | Estado | **Ativo**: ALB, RDS e 2 tasks Fargate ligados |
-| Versão no ar (2026-12-27, 12:49) | `task-def-bia-canary:1`, imagem `bia:b0a6272`, em `tb-bia-green` |
+| Versão no ar (2026-12-28, 12:13) | `task-def-bia-canary:2`, imagem `bia:7abb854`, em `tg-bia-blue` |
 | Custo aproximado | US$ 0,09/h (≈ US$ 63/mês): ALB, 2 tasks, 4 IPv4 públicos e RDS |
 
 > **Lembrete:** ao encerrar, zerar o serviço (`desired-count 0`, N2) e parar o RDS (N2). O ALB cobra mesmo sem tasks.
@@ -37,6 +37,7 @@ Publicar a BIA em Fargate com `strategy: CANARY`: 20% do tráfego por 5 minutos,
 | SG | `bia-db` (compartilhado com a bia-dev) | `sg-0e29e351da44dc6b3` | import (+5 regras) |
 | IAM role | `ECS-role-de5e7d81` | — | variável (D4) |
 | Log group | `/ecs/task-def-bia-canary` (sem retenção) | — | fora do import (D4) |
+| Alarme CloudWatch | `bia-alb-canary-5xx` | mais de 5 erros 5XX da aplicação por minuto | import |
 | ECR / RDS | `bia` / `bia` | — | fora do escopo |
 
 VPC `vpc-07f729b1f94dcf36a`; subnets `subnet-0c947c10bc1107c3b` (1a) e `subnet-01b63f396f937e05b` (1b).
@@ -70,10 +71,18 @@ labs/2026-12-27-bia-alb-com-deployment-canary/scripts/medir-canary.sh 20 200 # 2
 
 Medição de 2026-12-27, 12:41 (400 acessos, todos 200): **78% / 22%**, com pesos 80/20 no ALB.
 
+## Rollback automático por alarme
+- O `bia-alb-canary-5xx` está vinculado ao serviço: em `ALARM` durante o deploy, o ECS volta para a versão anterior.
+- O script acessa `/api/tarefas` na produção (20 por rodada, 2 por vez) e mostra 5XX, limite e estado do alarme. `N_API=0` desliga.
+- Não reduzir o canary para menos de 5 min: o alarme levou ~3 min 40 s para disparar no teste.
+- Teste de 2026-12-28: `ROLLBACK_SUCCESSFUL` ([registro](../../docs/mudancas/2026-12-28-rollback-automatico-canary.md)).
+- **Não publicar `task-def-bia-canary:3`** (`bia:b0a51fc`): é a versão quebrada de propósito.
+
 ## Checklist antes do deploy
+- Alarme `bia-alb-canary-5xx` em `OK`.
 - SG do serviço: somente `bia-fargate`. Com o `default`, o deploy falha ([RCA](rca/2026-12-27-503-canary.md)).
 - Subnets só 1a e 1b, as mesmas do ALB. Public IP ligado (não há NAT para baixar a imagem).
-- Grace period de 120 s.
+- Grace period: 30 s no serviço, 120 s no Terraform (desvio pendente).
 - `RUN_MIGRATIONS=true` aplica migrations no RDS compartilhado.
 
 ## Como rodar o Terraform
@@ -82,7 +91,7 @@ Medição de 2026-12-27, 12:41 (400 acessos, todos 200): **78% / 22%**, com peso
 cd labs/2026-12-27-bia-alb-com-deployment-canary/terraform
 terraform init
 terraform fmt -check && terraform validate
-terraform plan        # pronto = 23 to import, 0 to add, 0 to change, 0 to destroy
+terraform plan        # em 2026-12-28: 24 to import, 0 to add, 1 to change (grace period), 0 to destroy
 ```
 
 - **State:** local, em `terraform/terraform.tfstate` na bia-dev-claude. Não é versionado e só existirá após um `apply`.

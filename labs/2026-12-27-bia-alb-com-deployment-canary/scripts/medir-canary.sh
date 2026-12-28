@@ -5,12 +5,16 @@
 # Uso: medir-canary.sh [minutos máx.] [acessos por rodada na produção]     (padrão: 30 50)
 # Intervalo entre medições: 20 s (INTERVALO=10 medir-canary.sh para mudar). A troca de fase é vista em ~1 s.
 # Rever um deploy já encerrado: DEPLOY=<arn do service deployment> medir-canary.sh
+# Também acessa /api/tarefas na produção (N_API=20 por rodada, 2 por vez) para alimentar o alarme de 5XX do rollback.
+# N_API=0 desliga. Só na produção: erros na URL de teste disparariam o alarme antes do canary.
 # Saída: 0 = deploy concluído | 1 = falhou, parou ou voltou | 2 = tempo esgotado | 3 = erro de consulta
 export TZ=${TZ:-America/Sao_Paulo}
 CLUSTER=${CLUSTER:-cluster-bia-canary}
 SERVICO=${SERVICO:-service-bia-alb-canary}
 URL_PROD=${URL_PROD:-https://formacao.lucasaraujoesilva.com.br/}
 URL_TESTE=${URL_TESTE:-https://formacao-test.lucasaraujoesilva.com.br/}
+URL_API=${URL_API:-${URL_PROD%/}/api/tarefas}; N_API=${N_API:-20}
+ALARME=${ALARME:-bia-alb-canary-5xx}; LIMITE_5XX=${LIMITE_5XX:-5}
 MIN=${1:-30}; N_PROD=${2:-50}; N_TESTE=${N_TESTE:-10}; INTERVALO=${INTERVALO:-20}
 
 if [ -t 1 ]; then NEG=$'\e[1m'; VERDE=$'\e[32m'; VERM=$'\e[31m'; AMAR=$'\e[33m'; FIM=$'\e[0m'; fi
@@ -44,6 +48,26 @@ um_acesso() {
 }
 export -f um_acesso
 amostra() { seq "$2" | xargs -P 5 -I{} bash -c 'um_acesso "$1"' _ "$1"; }
+# ---------- /api/tarefas: poucos acessos por vez, porque a API abre uma conexão no banco a cada requisição
+HIST_5XX=()
+medir_api() {
+  local total erros outros cod h soma=0 novo=() cor=$VERDE alarme
+  [ "$N_API" -gt 0 ] || return
+  cod=$(seq "$N_API" | xargs -P 2 -I{} curl -s -o /dev/null -m 10 -w '%{http_code}\n' "$URL_API")
+  total=$(grep -c . <<<"$cod"); erros=$(grep -c '^5' <<<"$cod"); outros=$(grep -vc '^[25]' <<<"$cod")
+  # soma dos 5XX vistos nos últimos 60 s
+  HIST_5XX+=("$SECONDS:$erros")
+  for h in "${HIST_5XX[@]}"; do
+    [ $((SECONDS - ${h%%:*})) -lt 60 ] && { novo+=("$h"); soma=$((soma + ${h##*:})); }
+  done
+  HIST_5XX=("${novo[@]}")
+  [ "$soma" -gt 0 ] && cor=$AMAR; [ "$soma" -gt "$LIMITE_5XX" ] && cor=$VERM
+  alarme=$(aws cloudwatch describe-alarms --alarm-names "$ALARME" --query 'MetricAlarms[0].StateValue' --output text 2>/dev/null)
+  case "$alarme" in OK) alarme="$VERDE$alarme$FIM" ;; ALARM) alarme="$NEG$VERM$alarme$FIM" ;; None | "") alarme="não encontrado" ;; esac
+  printf '  tarefas  5XX: %d de %d (%d%%)' "$erros" "$total" $(((erros * 200 + total) / (2 * total)))
+  [ "$outros" -gt 0 ] && printf ' · outras falhas: %d' "$outros"
+  printf ' · %súltimo minuto: %d (dispara acima de %d)%s · alarme: %s\n' "$cor" "$soma" "$LIMITE_5XX" "$FIM" "$alarme"
+}
 # Imprime a assinatura se todas as respostas foram 200 e da mesma versão
 unica() { [ "$(sort -u <<<"$1" | wc -l)" = 1 ] && [[ $1 != HTTP_* ]] && head -1 <<<"$1"; }
 # Aprende a assinatura de cada versão quando uma URL está 100% nela
@@ -198,6 +222,7 @@ while :; do
   echo "$(hora) $TEMPO · total $(mmss $(($(date +%s) - $(date -d "$INICIO" +%s)))) · tasks: atual $T_ATUAL, nova $T_NOVA"
   printf '  produção [%s] atual %3d%% · nova %3d%%  | medido: %s\n' "$(barra "$P_NOVA")" $((100 - P_NOVA)) "$P_NOVA" "$(resumo "$A_PROD")"
   printf '  teste    [%s] atual %3d%% · nova %3d%%  | medido: %s\n' "$(barra "$S_NOVA")" $((100 - S_NOVA)) "$S_NOVA" "$(resumo "$A_TESTE")"
+  medir_api
 
   [ $SECONDS -ge $LIMITE ] && { echo "$(hora) Tempo esgotado; o deploy continua em andamento."; exit 2; }
   esperar
@@ -212,6 +237,7 @@ printf '\n%s=== FIM: %s ===%s\n' "$NEG$COR" "$STATUS" "$FIM"
 [ -n "$MOTIVO" ] && echo "motivo: $MOTIVO"
 echo "produção: atual $((100 - P_NOVA))% · nova $P_NOVA%  | $(resumo "$A_PROD")"
 echo "teste:    atual $((100 - S_NOVA))% · nova $S_NOVA%  | $(resumo "$A_TESTE")"
+medir_api
 echo "duração observada de cada fase:"
 for f in "${FASES[@]}"; do
   [ -n "${DURACAO[$f]}" ] && echo "  $(mmss "${DURACAO[$f]}")  $f" || echo "  --:--  $f (não observada)"

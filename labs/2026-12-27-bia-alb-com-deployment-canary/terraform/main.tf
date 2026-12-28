@@ -397,6 +397,13 @@ resource "aws_ecs_service" "bia" {
     rollback = true
   }
 
+  # Circuit breaker só vê task que não sobe; o alarme pega a que sobe saudável e responde 5XX
+  alarms {
+    enable      = true
+    rollback    = true
+    alarm_names = [aws_cloudwatch_metric_alarm.canary_5xx.alarm_name]
+  }
+
   network_configuration {
     subnets          = var.subnet_ids
     security_groups  = [aws_security_group.fargate.id]
@@ -419,5 +426,32 @@ resource "aws_ecs_service" "bia" {
   lifecycle {
     # Operados pelo ECS/deploy (decisoes.md D3 e D5)
     ignore_changes = [task_definition, desired_count, load_balancer, tags, wait_for_steady_state]
+  }
+}
+
+# Dispara o rollback do canary: mais de 5 erros 5XX da aplicação em 1 minuto.
+# Usa Target_5XX porque o ELB_5XX (gerado pelo próprio ALB) tem ruído constante da internet.
+resource "aws_cloudwatch_metric_alarm" "canary_5xx" {
+  alarm_name          = "bia-alb-canary-5xx"
+  alarm_description   = "Mais de 5 erros 5XX da aplicacao por minuto no bia-alb: dispara o rollback do canary"
+  namespace           = "AWS/ApplicationELB"
+  metric_name         = "HTTPCode_Target_5XX_Count"
+  statistic           = "Sum"
+  period              = 60
+  evaluation_periods  = 1
+  datapoints_to_alarm = 1
+  threshold           = 5
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    LoadBalancer = aws_lb.bia.arn_suffix
+  }
+
+  tags = {
+    Projeto       = "bia"
+    Ambiente      = "dev"
+    Owner         = "lucas"
+    GerenciadoPor = "claude-code"
   }
 }
