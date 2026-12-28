@@ -5,7 +5,8 @@
 | Data | 2026-12-27 |
 | Cenário das rules | Nenhum dos três: ALB + Fargate (`awsvpc`) com canary nativo do ECS. O mais próximo é o 3, sem cache |
 | Estado | **Ativo**: ALB, RDS e 2 tasks Fargate ligados |
-| Versão no ar (2026-12-28, 12:13) | `task-def-bia-canary:2`, imagem `bia:7abb854`, em `tg-bia-blue` |
+| Versão no ar (2026-12-28, 13:57) | `task-def-bia-canary:6`, imagem `bia:f1564c2-b0a6272` |
+| Continuação | [Rollback via alarme do CloudWatch](../2026-12-28-deployment-canary-com-rollback-via-alarme-cloudwatch/README.md): fonte de verdade atual |
 | Custo aproximado | US$ 0,09/h (≈ US$ 63/mês): ALB, 2 tasks, 4 IPv4 públicos e RDS |
 
 > **Lembrete:** ao encerrar, zerar o serviço (`desired-count 0`, N2) e parar o RDS (N2). O ALB cobra mesmo sem tasks.
@@ -43,7 +44,7 @@ Publicar a BIA em Fargate com `strategy: CANARY`: 20% do tráfego por 5 minutos,
 VPC `vpc-07f729b1f94dcf36a`; subnets `subnet-0c947c10bc1107c3b` (1a) e `subnet-01b63f396f937e05b` (1b).
 
 > **Dono dos recursos:** `bia-alb` e `bia-db` também estão no Terraform de `labs/2026-12-20-blue-green-deployment`.
-> Nenhum dos dois labs teve `apply`. **Só um deve ter.** Os ARNs de listener do lab anterior já não existem.
+> Nenhum lab teve `apply`. **Só o de [28/12](../2026-12-28-deployment-canary-com-rollback-via-alarme-cloudwatch/README.md) deve ter; não rodar `apply` aqui.** Os ARNs de listener do lab anterior já não existem.
 
 ## Monitorar o deploy canary
 
@@ -76,13 +77,13 @@ Medição de 2026-12-27, 12:41 (400 acessos, todos 200): **78% / 22%**, com peso
 - O script acessa `/api/tarefas` na produção (20 por rodada, 2 por vez) e mostra 5XX, limite e estado do alarme. `N_API=0` desliga.
 - Não reduzir o canary para menos de 5 min: o alarme levou ~3 min 40 s para disparar no teste.
 - Teste de 2026-12-28: `ROLLBACK_SUCCESSFUL` ([registro](../../docs/mudancas/2026-12-28-rollback-automatico-canary.md)).
-- **Não publicar `task-def-bia-canary:3`** (`bia:b0a51fc`): é a versão quebrada de propósito.
+- **Não publicar `task-def-bia-canary:3` nem `:4`** (`bia:b0a51fc`): são a versão quebrada de propósito.
 
 ## Checklist antes do deploy
 - Alarme `bia-alb-canary-5xx` em `OK`.
 - SG do serviço: somente `bia-fargate`. Com o `default`, o deploy falha ([RCA](rca/2026-12-27-503-canary.md)).
 - Subnets só 1a e 1b, as mesmas do ALB. Public IP ligado (não há NAT para baixar a imagem).
-- Grace period: 30 s no serviço, 120 s no Terraform (desvio pendente).
+- Grace period: 60 s no serviço; o Terraform deste lab ainda diz 120 s.
 - `RUN_MIGRATIONS=true` aplica migrations no RDS compartilhado.
 
 ## Como rodar o Terraform
@@ -105,9 +106,9 @@ aws logs tail /ecs/task-def-bia-canary --since 15m
 ```
 
 ## Pendências
-1. **Conexões do banco:** `api/models/index.js` cria um `new Sequelize()` por requisição. Uma rajada de 80 acessos esgotou o RDS e gerou 8 erros 500 em `/api/tarefas`.
+1. **Conexões do banco:** corrigido no ar em 2026-12-28 (`:6`), mas **pendente na `main`** (commit `f1564c2`). `api/models/index.js` criava um `new Sequelize()` por requisição.
 2. **Senha do banco** em texto puro na task definition; a troca da senha do RDS segue pendente.
-3. Definir qual lab será o dono de `bia-alb` e `bia-db` no Terraform.
+3. ~~Definir o dono de `bia-alb` e `bia-db` no Terraform~~: é o lab de 28/12.
 4. Incluir a descrição padrão na regra `sgr-0fb00ba0d8a65469f` do `bia-db`.
 
 ## Documentos

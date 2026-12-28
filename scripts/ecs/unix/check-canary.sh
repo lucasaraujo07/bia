@@ -7,11 +7,15 @@
 # e conta quantas responderam ok e quantas deram erro. Isso gera o trafego que alimenta
 # o alarme de 5xx do ALB no cenario de rollback automatico.
 #
+# PAUSA (padrao 0.5 s) separa um acesso do outro. Sem ela, /api/tarefas esgota as conexoes
+# do RDS e os erros 500 da versao boa disparam o rollback. Ex.: PAUSA=1 ./check-canary.sh ...
+#
 # Uso: ./check-canary.sh https://<seu-dominio> [voltas-por-rodada]
 # Com CLUSTER e SERVICE definidos, mostra tambem a fase do deploy:
 #   CLUSTER=cluster-bia SERVICE=service-bia ./check-canary.sh https://<seu-dominio>
 URL="${1:?Uso: $0 https://<seu-dominio> [voltas-por-rodada]}"
 N="${2:-100}"
+PAUSA="${PAUSA:-0.5}"
 
 fase() {
   [ -z "$CLUSTER" ] || [ -z "$SERVICE" ] && return
@@ -30,6 +34,7 @@ while true; do
     codigo=$(curl -s -m 2 -o /tmp/check-canary.$$ -w '%{http_code}' "$URL/api/versao")
     echo "V $codigo $(cat /tmp/check-canary.$$ 2>/dev/null)"
     echo "T $(curl -s -m 2 -o /dev/null -w '%{http_code}' "$URL/api/tarefas")"
+    sleep "$PAUSA"
   done | awk -v n="$N" '
     $1 == "T" { if ($2 == 200) t_ok++; else t_erro++; next }
     $2 != 200 { erros++; next }

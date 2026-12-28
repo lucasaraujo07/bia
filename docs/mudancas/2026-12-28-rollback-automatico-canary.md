@@ -39,6 +39,18 @@ Provar que o ECS desfaz um canary quando a aplicação sobe saudável, mas respo
 - Commit em produção antes e depois: `7abb854` (`task-def-bia-canary:2`), 2 de 2 tasks, peso 100%.
 - `/api/tarefas` após o rollback: 40 de 40 com 200.
 
+## Mudanças seguintes no mesmo dia
+| Hora | Deploy | Quem | Resultado |
+|---|---|---|---|
+| 12:46 | `:5` | Lucas | rollback falso: carga do script esgotou as conexões do RDS |
+| 13:05 | `:1` | Lucas | `SUCCESSFUL` |
+| 13:26 | `:3` | Lucas | rollback pelo alarme, como esperado |
+| 13:46 | `:6`, correção das conexões | Claude, após aprovação | `SUCCESSFUL`, sem 5XX |
+
+- **Em produção no fim do dia:** `task-def-bia-canary:6`, imagem `f1564c2-b0a6272`. Para voltar: `task-def-bia-canary:1` (`b0a6272`).
+- `check-canary.sh` ganhou uma pausa de 0,5 s entre os acessos.
+- Detalhes e provas: [resultados do lab](../../labs/2026-12-28-deployment-canary-com-rollback-via-alarme-cloudwatch/resultados.md).
+
 ## Lições
 - O alarme levou ~3 min 40 s após o início do canary, embora o limite já tivesse sido passado no minuto das 12:09. **Com o canary antigo de 3 min, a versão quebrada já teria recebido 100% da produção.**
 - Sem tráfego em `/api/tarefas`, o alarme não teria o que medir: o rollback depende de tráfego real ou do script.
