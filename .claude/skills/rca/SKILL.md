@@ -93,6 +93,11 @@ Hoje a `role-acesso-ssm` recebe AccessDenied aqui (CLAUDE.md 2.1). Tente uma vez
 
 ## 6. Entrega
 
+**Credenciais: nunca no RCA.** Este repositório é público, e um RCA anterior vazou a senha do RDS ao colar um CHAT_LOG (alerta do GitGuardian, commit `8e45460`).
+- Antes de gravar, mascare como `****` todo valor de senha, token, connection string ou variável sensível (`DB_PWD`, `PGPASSWORD`, `*_PASSWORD`, `*_SECRET`, `postgres://user:senha@`) vindo de logs, chats, `environment` ou saídas de comando. Nomes de variáveis podem ficar, valores não.
+- Não anexe chats ou logs brutos. Cite só o trecho necessário, já mascarado.
+- Antes da entrega, varra o arquivo: `gitleaks dir <arquivo> --no-banner` e `grep -nEi '(pwd|pass(word)?|secret|token)\s*[:=]\s*[^*[:space:]]|://[^:/ ]+:[^@ ]+@' <arquivo>`. Os dois precisam voltar vazios.
+
 - Siga exatamente `docs/claude/templates/RCA.md`.
 - Slug: `TZ=America/Sao_Paulo date +%F` + título curto em kebab-case.
 - Com lab: `labs/<lab>/rca/AAAA-MM-DD-<slug>.md`. Sem lab: `docs/rca/AAAA-MM-DD-<slug>.md`.

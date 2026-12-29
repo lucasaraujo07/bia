@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Barra commits com segredos no conteúdo staged (gitleaks). Repositório público.
+# Ativar: git config core.hooksPath .githooks
+GL="$(command -v gitleaks || echo "$HOME/.local/bin/gitleaks")"
+if [ ! -x "$GL" ]; then
+  echo "pre-commit: gitleaks não encontrado; instale antes de commitar." >&2
+  exit 1
+fi
+exec "$GL" git --pre-commit --staged --redact --no-banner -v

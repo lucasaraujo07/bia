@@ -1,0 +1,39 @@
+# Regras do gitleaks para o projeto BIA (repositório público).
+# Mantém as regras padrão e acrescenta atribuições genéricas de senha de banco,
+# o tipo que vazou no RCA de 2026-12-18 (GitGuardian "Generic Database Assignment").
+[extend]
+useDefault = true
+
+[[rules]]
+id = "bia-generic-db-password"
+description = "Atribuição de senha de banco (DB_PWD, PGPASSWORD, *_PASSWORD, password:)"
+regex = '''(?i)\b(?:db_?pwd|db_?pass(?:word)?|pgpassword|postgres_password|[a-z0-9_]*_password|password|passwd)\b["']?\s*[:=]\s*["']?([^\s"',;\\]{3,})'''
+secretGroup = 1
+keywords = ["pwd", "pass"]
+  [[rules.allowlists]]
+  description = "placeholders e referências, não valores"
+  regexTarget = "secret"
+  regexes = [
+    '''^\*+$''',
+    '''^(?i)(senha|password|changeme|example|exemplo|xxx+)''',
+    '''^<.*>?$''',
+    '''^\$''',
+    '''^process\.env''',
+    '''^(?i)(null|none|true|false|undefined)$''',
+  ]
+
+[[rules]]
+id = "bia-db-connection-string"
+description = "Connection string com senha embutida"
+regex = '''(?i)\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis)://[^:/\s@]+:([^@\s]{3,})@'''
+secretGroup = 1
+keywords = ["://"]
+  [[rules.allowlists]]
+  description = "placeholders, não valores"
+  regexTarget = "secret"
+  regexes = [
+    '''^\*+$''',
+    '''^(?i)(senha|password|pass|changeme|example|exemplo|xxx+)$''',
+    '''^<.*>$''',
+    '''^\$''',
+  ]
