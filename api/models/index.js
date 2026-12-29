@@ -8,7 +8,7 @@ const getConfig = require("../../config/database.js");
 
 const db = {};
 
-const initializeModels = async () => {  
+const criarModels = async () => {
   const resolvedConfig = await getConfig();
   const sequelize = new Sequelize(resolvedConfig);
   try {
@@ -35,6 +35,20 @@ const initializeModels = async () => {
     console.error("Erro ao inicializar os modelos:", error);
     throw error;
   }
+};
+
+// Uma única instância do Sequelize (e um único pool de conexões) por processo.
+// Criar uma por requisição esgota as conexões do banco em rajadas de acesso.
+let modelsPromise;
+
+const initializeModels = () => {
+  if (!modelsPromise) {
+    modelsPromise = criarModels().catch((error) => {
+      modelsPromise = undefined; // falhou: a próxima requisição tenta de novo
+      throw error;
+    });
+  }
+  return modelsPromise;
 };
 
 module.exports = initializeModels;
