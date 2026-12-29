@@ -1,0 +1,4 @@
+# Copie para terraform.tfvars (ignorado pelo git) só se precisar sobrescrever defaults.
+# Nunca coloque senha, token ou ARN de secret aqui.
+region       = "us-east-1"
+cluster_name = "cluster-bia-alb"

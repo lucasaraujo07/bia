@@ -1,0 +1,4 @@
+# Copie para terraform.tfvars (ignorado pelo git) e informe o seu IP público.
+# Nunca coloque senha, token ou ARN de secret aqui.
+region   = "us-east-1"
+ssh_cidr = "203.0.113.10/32" # fictício
